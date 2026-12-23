@@ -2,6 +2,8 @@
 
 An AI front desk for a small clinic, built on n8n (a tool that connects apps into workflows). It reads emails, WhatsApp messages and website enquiries, works out what each one needs, and drafts a reply from the clinic's own facts. **Nothing is sent until a person presses Approve.**
 
+**[Try the online demo](https://front-desk-wheat.vercel.app/inbox/)**
+
 The clinic, Kaveri Lane Dental, is fictional, and so is every patient.
 
 ![A WhatsApp booking request with free time slots and a drafted reply waiting for approval](docs/front-desk-1-approval.webp)
