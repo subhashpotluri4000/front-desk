@@ -1,0 +1,467 @@
+{
+  "id": "fdGmailIn0000001",
+  "name": "Front Desk 2 - Gmail in",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Gmail in\nChecks the demo inbox every minute. Each email is saved once (by its Gmail id), logged, then copied to the CRM sheet.\nNothing is sent or deleted.",
+        "width": 520,
+        "height": 160
+      },
+      "id": "fd-0013",
+      "name": "Note 12",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "labelIds": [
+            "INBOX"
+          ]
+        },
+        "options": {}
+      },
+      "id": "fd-0014",
+      "name": "New email",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "fdGmailLogin0001",
+          "name": "Clinic demo Gmail"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// The email is DATA. We only copy fields out of it; nothing in it is ever followed as an instruction.\nconst m = $json;\nconst from = m.from?.value?.[0] ?? {};\nconst when = new Date(m.date ?? NaN);\nreturn { json: {\n  channel: 'email',\n  external_id: String(m.id ?? ''),\n  sender_name: from.name || null,\n  sender_email: from.address || null,\n  sender_phone: null,\n  subject: m.subject || null,\n  body: String(m.text ?? ''),\n  sent_at: isNaN(when) ? null : when.toISOString(),\n} };"
+      },
+      "id": "fd-0015",
+      "name": "Copy the fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select message_id, is_new from frontdesk.ingest_message($1::jsonb)",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify($json)] }}"
+        }
+      },
+      "id": "fd-0016",
+      "name": "Save message and log it",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdSupabaseLogin1",
+          "name": "Front Desk database"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "isnew",
+              "leftValue": "={{ $json.is_new }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fd-0017",
+      "name": "Is it new?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "fdCrmSheet000001"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "channel",
+              "displayName": "channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "subject",
+              "displayName": "subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "message_id": "={{ $json.message_id }}",
+            "channel": "={{ $('Copy the fields').item.json.channel }}",
+            "name": "={{ $('Copy the fields').item.json.sender_name }}",
+            "email": "={{ $('Copy the fields').item.json.sender_email }}",
+            "phone": "={{ $('Copy the fields').item.json.sender_phone }}",
+            "subject": "={{ $('Copy the fields').item.json.subject }}",
+            "message": "={{ $('Copy the fields').item.json.body }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "fd-0018",
+      "name": "Add to CRM sheet",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "fdBrain0000001"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "message_id": "={{ $json.message_id }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "fd-0031",
+      "name": "Sort and draft",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        140
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fd-0032c",
+              "leftValue": "={{ !/^(no-?reply|do-?not-?reply|mailer-daemon|postmaster|bounces?|notifications?@)|no-?reply@|-noreply/i.test($('Copy the fields').item.json.sender_email ?? '') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fd-0032",
+      "name": "From a person?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        820,
+        80
+      ]
+    },
+    {
+      "id": "fd-0090",
+      "name": "Not our own reply?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        110,
+        180
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fd-0090c",
+              "leftValue": "={{ !(($json.labelIds ?? []).includes('SENT') && /^(re:|front desk summary)/i.test($json.subject ?? '')) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "fdInvoice0000001"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "message_id": "={{ $('Save message and log it').item.json.message_id }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "fd-0290",
+      "name": "Read invoice",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1340,
+        140
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "New email": {
+      "main": [
+        [
+          {
+            "node": "Not our own reply?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Copy the fields": {
+      "main": [
+        [
+          {
+            "node": "Save message and log it",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save message and log it": {
+      "main": [
+        [
+          {
+            "node": "Is it new?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is it new?": {
+      "main": [
+        [
+          {
+            "node": "From a person?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "From a person?": {
+      "main": [
+        [
+          {
+            "node": "Add to CRM sheet",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Sort and draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Not our own reply?": {
+      "main": [
+        [
+          {
+            "node": "Copy the fields",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Sort and draft": {
+      "main": [
+        [
+          {
+            "node": "Read invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "active": false,
+  "pinData": {}
+}

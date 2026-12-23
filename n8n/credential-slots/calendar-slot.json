@@ -1,0 +1,3 @@
+[
+  { "id": "fdCalendar000001", "name": "Clinic calendar", "type": "googleCalendarOAuth2Api", "data": {} }
+]

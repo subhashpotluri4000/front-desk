@@ -1,0 +1,102 @@
+{
+  "id": "fdMonitor0000001",
+  "name": "Front Desk 10 - Monitoring",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "frontdesk-monitor",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:8080"
+        }
+      },
+      "id": "fd-1001",
+      "name": "Monitor request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "fdPasscode000001",
+          "name": "Inbox passcode"
+        }
+      },
+      "webhookId": "fd-monitor-0001"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select frontdesk.monitoring() as m",
+        "options": {}
+      },
+      "id": "fd-1002",
+      "name": "Read the numbers",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        220,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdSupabaseLogin1",
+          "name": "Front Desk database"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.m) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "fd-1003",
+      "name": "Send the numbers",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        440,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Monitor request": {
+      "main": [
+        [
+          {
+            "node": "Read the numbers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the numbers": {
+      "main": [
+        [
+          {
+            "node": "Send the numbers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none"
+  }
+}

@@ -1,0 +1,362 @@
+{
+  "id": "fdCrmSheet000001",
+  "name": "Front Desk 3 - CRM sheet",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## CRM sheet\nOne row per person, found by email address. A new message updates the row.\nEvery message is still kept in the database.\nText is stored as plain text: a message starting with \"=\" can not become a formula.",
+        "width": 520
+      },
+      "id": "fd-0020",
+      "name": "Note 19",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -32,
+        -224
+      ]
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "message_id"
+            },
+            {
+              "name": "channel"
+            },
+            {
+              "name": "name"
+            },
+            {
+              "name": "email"
+            },
+            {
+              "name": "phone"
+            },
+            {
+              "name": "subject"
+            },
+            {
+              "name": "message"
+            }
+          ]
+        }
+      },
+      "id": "fd-0021",
+      "name": "Message to add",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "CHOOSE_YOUR_SHEET_HERE"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Enquiries"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "email"
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true,
+          "schema": [
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "received_at",
+              "displayName": "received_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "channel",
+              "displayName": "channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "subject",
+              "displayName": "subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "value": {
+            "message_id": "={{ $json.message_id ?? '' }}",
+            "received_at": "={{ $json.received_at ?? '' }}",
+            "channel": "={{ $json.channel ?? '' }}",
+            "name": "={{ $json.name ?? '' }}",
+            "email": "={{ $json.email ?? '' }}",
+            "phone": "={{ $json.phone ?? '' }}",
+            "subject": "={{ $json.subject ?? '' }}",
+            "message": "={{ $json.message ?? '' }}",
+            "status": "={{ $json.status ?? '' }}"
+          }
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "fd-0022",
+      "name": "Write the row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        660,
+        -60
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "fdSheetsLogin001",
+          "name": "Clinic CRM Sheet"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select frontdesk.log_sheet_result($1::uuid, $2::boolean, $3::text)",
+        "options": {
+          "queryReplacement": "={{ [$('Message to add').item.json.message_id, true, null] }}"
+        }
+      },
+      "id": "fd-0023",
+      "name": "Log: row saved",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        900,
+        -160
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "postgres": {
+          "id": "fdSupabaseLogin1",
+          "name": "Front Desk database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select frontdesk.log_sheet_result($1::uuid, $2::boolean, $3::text)",
+        "options": {
+          "queryReplacement": "={{ [$('Message to add').item.json.message_id, false, String($json.error?.message ?? $json.error ?? 'unknown')] }}"
+        }
+      },
+      "id": "fd-0024",
+      "name": "Log: row failed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        900,
+        100
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "postgres": {
+          "id": "fdSupabaseLogin1",
+          "name": "Front Desk database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "CHOOSE_YOUR_SHEET_HERE"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Enquiries"
+        },
+        "options": {}
+      },
+      "id": "fd-0025",
+      "name": "Read the CRM",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "fdSheetsLogin001",
+          "name": "Clinic CRM Sheet"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// One row per person, found by email address. A new message updates that row instead of adding one.\n// Name and phone are only replaced when the new message actually has them.\nconst msg = $('Message to add').first().json;\nconst email = String(msg.email ?? '').trim();\n// If the sheet could not be read, stop here: writing blind could wipe a name or phone. The failure is logged.\nif ($('Read the CRM').all(1).length) return [];\nconst rows = $input.all().map((i) => i.json);\nconst old = email ? rows.find((r) => String(r.email ?? '').trim().toLowerCase() === email.toLowerCase()) : undefined;\nconst pick = (now, before) => String(now ?? '').trim() || String(before ?? '');\nconst ownerStatus = String(old?.status ?? '').trim();\nreturn [{ json: {\n  message_id: msg.message_id,\n  received_at: $now.setZone('Asia/Kolkata').toFormat('yyyy-MM-dd HH:mm'),\n  channel: msg.channel ?? '',\n  name: pick(msg.name, old?.name),\n  // Keep the address exactly as the sheet has it, so the row is found again. No address: a key of its own.\n  email: old ? String(old.email) : email.toLowerCase() || 'no email ' + msg.message_id,\n  phone: pick(msg.phone, old?.phone),\n  subject: msg.subject ?? '',\n  message: msg.message ?? '',\n  status: !ownerStatus || ownerStatus === 'New' ? 'New' : old.message_id === msg.message_id ? ownerStatus : 'New message',\n} }];"
+      },
+      "id": "fd-0026",
+      "name": "Merge with earlier row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        -60
+      ]
+    }
+  ],
+  "connections": {
+    "Message to add": {
+      "main": [
+        [
+          {
+            "node": "Read the CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the CRM": {
+      "main": [
+        [
+          {
+            "node": "Merge with earlier row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log: row failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge with earlier row": {
+      "main": [
+        [
+          {
+            "node": "Write the row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the row": {
+      "main": [
+        [
+          {
+            "node": "Log: row saved",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log: row failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "binaryMode": "separate"
+  },
+  "active": false,
+  "pinData": {}
+}

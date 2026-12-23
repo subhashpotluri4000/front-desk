@@ -1,0 +1,178 @@
+{
+  "id": "fdSummary0000001",
+  "name": "Front Desk 6 - Daily summary",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Daily summary\nEvery day at 8 pm (India) the clinic Gmail emails itself a short summary. To send one now, press Execute workflow.\nNo AI is used.",
+        "width": 520,
+        "height": 160
+      },
+      "id": "fd-0140",
+      "name": "Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 20 * * *"
+            }
+          ]
+        }
+      },
+      "id": "fd-0141",
+      "name": "Every day at 8 pm",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "fd-0142",
+      "name": "Send one now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select frontdesk.daily_summary() as s",
+        "options": {}
+      },
+      "id": "fd-0143",
+      "name": "Write the summary",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        260,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdSupabaseLogin1",
+          "name": "Front Desk database"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/profile",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "options": {}
+      },
+      "id": "fd-0144",
+      "name": "Which address is this",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        0
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "fdGmailLogin0001",
+          "name": "Clinic demo Gmail"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.emailAddress }}",
+        "subject": "={{ $('Write the summary').first().json.s.subject }}",
+        "emailType": "text",
+        "message": "={{ $('Write the summary').first().json.s.text }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "fd-0145",
+      "name": "Email the owner",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        780,
+        0
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "fdGmailLogin0001",
+          "name": "Clinic demo Gmail"
+        }
+      },
+      "retryOnFail": false
+    }
+  ],
+  "connections": {
+    "Every day at 8 pm": {
+      "main": [
+        [
+          {
+            "node": "Write the summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send one now": {
+      "main": [
+        [
+          {
+            "node": "Write the summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the summary": {
+      "main": [
+        [
+          {
+            "node": "Which address is this",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Which address is this": {
+      "main": [
+        [
+          {
+            "node": "Email the owner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "active": false
+}

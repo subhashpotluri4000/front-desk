@@ -1,0 +1,433 @@
+{
+  "id": "fdWebForm0000001",
+  "name": "Front Desk 1 - Web form in",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Web form in\nThe clinic website form lands here. Checked, saved once, logged, then copied to the CRM sheet.\nThe visitor only sees \"received\" after the message is really saved.",
+        "width": 520,
+        "height": 160
+      },
+      "id": "fd-0002",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "frontdesk-enquiry",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:8080"
+        }
+      },
+      "id": "fd-0003",
+      "name": "Form received",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "fd-enquiry-hook-0001"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// The message is DATA. We only check its shape here; nothing in it is ever followed as an instruction.\nconst b = $json.body;\nconst text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');\nconst out = {\n  channel: 'web_form',\n  external_id: text(b?.submission_id, 100),\n  sender_name: text(b?.name, 200),\n  sender_email: text(b?.email, 320),\n  sender_phone: text(b?.phone, 40),\n  subject: text(b?.service, 200) || 'Website enquiry',\n  body: text(b?.message, 5000),\n};\nconst errors = [];\nif (!/^[0-9a-f-]{36}$/i.test(out.external_id)) errors.push('submission_id');\nif (!out.sender_name) errors.push('name');\nif (!out.sender_email && !out.sender_phone) errors.push('contact');\nif (out.sender_email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(out.sender_email)) errors.push('email');\nif (out.sender_phone && !/^[+0-9 ()-]{7,20}$/.test(out.sender_phone)) errors.push('phone');\nif (!out.body) errors.push('message');\nif (text(b?.website, 10)) errors.push('form'); // hidden field that only bots fill in\nreturn { json: { ...out, valid: errors.length === 0, errors } };"
+      },
+      "id": "fd-0004",
+      "name": "Check the fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "valid",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fd-0005",
+      "name": "Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select message_id, is_new from frontdesk.ingest_message($1::jsonb)",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify($json)] }}"
+        }
+      },
+      "id": "fd-0006",
+      "name": "Save message and log it",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        680,
+        -100
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdSupabaseLogin1",
+          "name": "Front Desk database"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "fd-0007",
+      "name": "Say received",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        920,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, error: \"not_saved\" }) }}",
+        "options": {
+          "responseCode": 503
+        }
+      },
+      "id": "fd-0008",
+      "name": "Say try again",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        920,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, fields: $json.errors }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "fd-0009",
+      "name": "Say what to fix",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        680,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "isnew",
+              "leftValue": "={{ $json.is_new }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fd-0010",
+      "name": "Is it new?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1140,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "fdCrmSheet000001"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "channel",
+              "displayName": "channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "subject",
+              "displayName": "subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "message_id": "={{ $json.message_id }}",
+            "channel": "={{ $('Check the fields').item.json.channel }}",
+            "name": "={{ $('Check the fields').item.json.sender_name }}",
+            "email": "={{ $('Check the fields').item.json.sender_email }}",
+            "phone": "={{ $('Check the fields').item.json.sender_phone }}",
+            "subject": "={{ $('Check the fields').item.json.subject }}",
+            "message": "={{ $('Check the fields').item.json.body }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "fd-0011",
+      "name": "Add to CRM sheet",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1360,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "fdBrain0000001"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "message_id": "={{ $json.message_id }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "fd-0030",
+      "name": "Sort and draft",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1360,
+        40
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Form received": {
+      "main": [
+        [
+          {
+            "node": "Check the fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check the fields": {
+      "main": [
+        [
+          {
+            "node": "Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid?": {
+      "main": [
+        [
+          {
+            "node": "Save message and log it",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Say what to fix",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save message and log it": {
+      "main": [
+        [
+          {
+            "node": "Say received",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Say try again",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Say received": {
+      "main": [
+        [
+          {
+            "node": "Is it new?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is it new?": {
+      "main": [
+        [
+          {
+            "node": "Add to CRM sheet",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Sort and draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "active": false,
+  "pinData": {}
+}

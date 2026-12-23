@@ -1,0 +1,10 @@
+node_modules/
+.env
+.env.*
+*.crt
+*.pem
+*.key
+client_secret*.json
+.DS_Store
+demo-dist/
+dist/

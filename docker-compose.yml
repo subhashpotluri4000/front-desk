@@ -1,0 +1,27 @@
+# Runs Front Desk on this PC only. "127.0.0.1" means other devices cannot reach it.
+name: frontdesk
+services:
+  n8n:
+    image: n8nio/n8n:2.49.9
+    restart: unless-stopped
+    ports: ["127.0.0.1:5678:5678"]
+    environment:
+      GENERIC_TIMEZONE: Asia/Kolkata
+      TZ: Asia/Kolkata
+      WEBHOOK_URL: http://localhost:5678/
+      N8N_PAYLOAD_SIZE_MAX: "1" # MB
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+    volumes:
+      - n8n_data:/home/node/.n8n # your n8n account, saved logins (encrypted) and workflows
+      - ./n8n:/frontdesk
+  web:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    depends_on: [n8n]
+    ports: ["127.0.0.1:8080:80"]
+    volumes:
+      - ./web/dist:/usr/share/nginx/html:ro
+      - ./web/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+volumes:
+  n8n_data:

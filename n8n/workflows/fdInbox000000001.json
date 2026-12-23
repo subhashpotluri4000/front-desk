@@ -1,0 +1,2030 @@
+{
+  "id": "fdInbox000000001",
+  "name": "Front Desk 5 - Inbox",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Inbox\nThe page at localhost:8080/inbox talks to these two doors. Both need the passcode.\nAn email is sent ONLY after Approve, and the database lets each reply be claimed once.\nA failed send is never retried by itself.",
+        "width": 620,
+        "height": 170
+      },
+      "id": "fd-0060",
+      "name": "Note 60",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "frontdesk-inbox",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:8080"
+        }
+      },
+      "id": "fd-0061",
+      "name": "List request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        -220
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "fdPasscode000001",
+          "name": "Inbox passcode"
+        }
+      },
+      "webhookId": "fd-inbox-list-0001"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select frontdesk.inbox_list() as inbox",
+        "options": {}
+      },
+      "id": "fd-0062",
+      "name": "Read the inbox",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        220,
+        -220
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdSupabaseLogin1",
+          "name": "Front Desk database"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.inbox) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "fd-0063",
+      "name": "Send the list",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        440,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "frontdesk-decide",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:8080"
+        }
+      },
+      "id": "fd-0064",
+      "name": "Decision",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        120
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "fdPasscode000001",
+          "name": "Inbox passcode"
+        }
+      },
+      "webhookId": "fd-inbox-decide-0001"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Only the passcode holder reaches this. Still, every field is checked.\nconst b = $json.body ?? {};\nconst id = String(b.message_id ?? '');\nconst action = String(b.action ?? '');\nconst text = typeof b.text === 'string' ? b.text : '';\nconst valid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)\n  && (action === 'reject' || (action === 'approve' && text.trim().length > 0 && text.length <= 5000));\nreturn { json: { valid, message_id: id, approve: action === 'approve', text } };"
+      },
+      "id": "fd-0065",
+      "name": "Check the decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fd-0066c",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fd-0066",
+      "name": "Valid decision?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fd-0067c",
+              "leftValue": "={{ $json.approve }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fd-0067",
+      "name": "Approve?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select frontdesk.reject_reply($1::uuid) as result",
+        "options": {
+          "queryReplacement": "={{ [$json.message_id] }}"
+        }
+      },
+      "id": "fd-0068",
+      "name": "Reject",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        900,
+        240
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdSupabaseLogin1",
+          "name": "Front Desk database"
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select frontdesk.claim_reply($1::uuid, $2::text) as result",
+        "options": {
+          "queryReplacement": "={{ [$json.message_id, $json.text] }}"
+        }
+      },
+      "id": "fd-0069",
+      "name": "Claim the reply",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        900,
+        40
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdSupabaseLogin1",
+          "name": "Front Desk database"
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fd-0070c",
+              "leftValue": "={{ $json.result.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fd-0070",
+      "name": "Claimed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.result.to }}",
+        "subject": "={{ $json.result.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.result.text }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "fd-0071",
+      "name": "Send the email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1340,
+        -20
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "fdGmailLogin0001",
+          "name": "Clinic demo Gmail"
+        }
+      },
+      "retryOnFail": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select frontdesk.finish_send($1::uuid, true)",
+        "options": {
+          "queryReplacement": "={{ [$('Check the decision').item.json.message_id] }}"
+        }
+      },
+      "id": "fd-0072",
+      "name": "Log: sent",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1560,
+        -80
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdSupabaseLogin1",
+          "name": "Front Desk database"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select frontdesk.finish_send($1::uuid, false, $2::text)",
+        "options": {
+          "queryReplacement": "={{ [$('Check the decision').item.json.message_id, String($json.error?.message ?? $json.error ?? 'unknown').slice(0, 300)] }}"
+        }
+      },
+      "id": "fd-0073",
+      "name": "Log: send failed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1560,
+        80
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdSupabaseLogin1",
+          "name": "Front Desk database"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "fd-0074",
+      "name": "Say sent",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1780,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, reason: \"send_failed\" }) }}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "id": "fd-0075",
+      "name": "Say not sent",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1780,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.result) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "fd-0076",
+      "name": "Say what happened",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1340,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, reason: \"bad_request\" }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "fd-0077",
+      "name": "Say bad request",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        660,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select frontdesk.replied_target($1::uuid) as t",
+        "options": {
+          "queryReplacement": "={{ [$('Check the decision').first().json.message_id] }}"
+        }
+      },
+      "id": "fd-0080",
+      "name": "Who to mark",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2000,
+        -80
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdSupabaseLogin1",
+          "name": "Front Desk database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fd-0081c",
+              "leftValue": "={{ $json.t.mark }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fd-0081",
+      "name": "Mark the sheet?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2220,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "CHOOSE_YOUR_SHEET_HERE"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Enquiries"
+        },
+        "options": {}
+      },
+      "id": "fd-0082",
+      "name": "Find in the CRM",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2440,
+        -80
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "fdSheetsLogin001",
+          "name": "Clinic CRM Sheet"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Find this person's row. A status the owner typed themselves (for example \"Booked\") is left alone.\nif ($('Find in the CRM').all(1).length) return []; // the sheet could not be read; that is logged\nconst email = String($('Who to mark').first().json.t.email).trim().toLowerCase();\nconst row = $input.all().map((i) => i.json).find((r) => String(r.email ?? '').trim().toLowerCase() === email);\nif (!row || !['', 'New', 'New message'].includes(String(row.status ?? '').trim())) return [];\nreturn [{ json: { email: String(row.email), status: 'Replied' } }];"
+      },
+      "id": "fd-0083",
+      "name": "Pick the row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2660,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "CHOOSE_YOUR_SHEET_HERE"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Enquiries"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "email"
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true,
+          "value": {
+            "email": "={{ $json.email }}",
+            "status": "={{ $json.status }}"
+          },
+          "schema": [
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "fd-0084",
+      "name": "Mark replied",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2880,
+        -140
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "fdSheetsLogin001",
+          "name": "Clinic CRM Sheet"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select frontdesk.log_replied($1::uuid, true)",
+        "options": {
+          "queryReplacement": "={{ [$('Check the decision').first().json.message_id] }}"
+        }
+      },
+      "id": "fd-0085",
+      "name": "Log: marked",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3100,
+        -240
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdSupabaseLogin1",
+          "name": "Front Desk database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select frontdesk.log_replied($1::uuid, false, $2::text)",
+        "options": {
+          "queryReplacement": "={{ [$('Check the decision').first().json.message_id, String($json.error?.message ?? $json.error ?? 'unknown').slice(0, 300)] }}"
+        }
+      },
+      "id": "fd-0086",
+      "name": "Log: mark failed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3100,
+        20
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdSupabaseLogin1",
+          "name": "Front Desk database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "frontdesk-slots",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:8080"
+        }
+      },
+      "id": "fd-0101",
+      "name": "Slots request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        900
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "fdPasscode000001",
+          "name": "Inbox passcode"
+        }
+      },
+      "webhookId": "frontdesk-slots"
+    },
+    {
+      "parameters": {
+        "jsCode": "const b = $json.body ?? {};\nconst date = String(b.date ?? ''); const time = String(b.time ?? ''); const id = String(b.message_id ?? '');\nconst day = DateTime.fromISO(date, { zone: 'Asia/Kolkata' });\nconst today = $now.setZone('Asia/Kolkata').startOf('day');\nconst dateOk = /^\\d{4}-\\d{2}-\\d{2}$/.test(date) && day.isValid && day >= today && day <= today.plus({ days: 90 });\nreturn [{ json: { valid: dateOk, date } }];"
+      },
+      "id": "fd-0102",
+      "name": "Check the date",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "Date ok?",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fd-0103",
+      "name": "Date ok?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, reason: \"bad_time\" }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "fd-0104",
+      "name": "Say bad date",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        660,
+        1060
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/calendar/v3/users/me/calendarList",
+        "options": {},
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleCalendarOAuth2Api"
+      },
+      "id": "fd-0105",
+      "name": "Find the calendar",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        900
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "fdCalendar000001",
+          "name": "Clinic calendar"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Find the calendar by its name, so there is nothing to choose by hand.\nconst found = ($json.items ?? []).find((c) => String(c.summary).trim().toLowerCase() === 'clinic bookings');\nreturn [{ json: { found: !!found, calendar_id: found?.id ?? '', date: $('Check the date').first().json.date } }];"
+      },
+      "id": "fd-0106",
+      "name": "Pick the calendar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "Calendar found?",
+              "leftValue": "={{ $json.found }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fd-0107",
+      "name": "Calendar found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ \"https://www.googleapis.com/calendar/v3/calendars/\" + encodeURIComponent($json.calendar_id) + \"/events\" }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "timeMin",
+              "value": "={{ $json.date + \"T00:00:00+05:30\" }}"
+            },
+            {
+              "name": "timeMax",
+              "value": "={{ $json.date + \"T23:59:59+05:30\" }}"
+            },
+            {
+              "name": "singleEvents",
+              "value": "true"
+            },
+            {
+              "name": "maxResults",
+              "value": "250"
+            }
+          ]
+        },
+        "options": {},
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleCalendarOAuth2Api"
+      },
+      "id": "fd-0108",
+      "name": "Read that day",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        900
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "fdCalendar000001",
+          "name": "Clinic calendar"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "jsCode": "const date = $('Check the date').first().json.date;\nconst events = $json.items;\nconst day = DateTime.fromISO(date, { zone: 'Asia/Kolkata' });\nconst busy = (events ?? []).filter((e) => e.status !== 'cancelled' && e.transparency !== 'transparent').map((e) => [\n  DateTime.fromISO(e.start.dateTime ?? e.start.date, { zone: 'Asia/Kolkata' }),\n  DateTime.fromISO(e.end.dateTime ?? e.end.date, { zone: 'Asia/Kolkata' })]);\nconst slots = [];\nif (day.weekday !== 7) {\n  const close = day.set({ hour: 18, minute: 0 });\n  for (let s = day.set({ hour: 9, minute: 30 }); s < close; s = s.plus({ minutes: 30 })) {\n    const e = s.plus({ minutes: 30 });\n    if (s > $now && !busy.some(([a, b]) => a < e && b > s)) slots.push(s.toFormat('HH:mm'));\n  }\n}\nreturn [{ json: { ok: true, closed: day.weekday === 7, slots } }];"
+      },
+      "id": "fd-0109",
+      "name": "Work out free slots",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "fd-0110",
+      "name": "Send the slots",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1760,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, reason: \"no_calendar\" }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "fd-0111",
+      "name": "Say no calendar",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1320,
+        1060
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, reason: \"calendar_down\" }) }}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "id": "fd-0112",
+      "name": "Say calendar down",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1760,
+        1060
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "frontdesk-book",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:8080"
+        }
+      },
+      "id": "fd-0113",
+      "name": "Booking request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        1300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "fdPasscode000001",
+          "name": "Inbox passcode"
+        }
+      },
+      "webhookId": "frontdesk-book"
+    },
+    {
+      "parameters": {
+        "jsCode": "const b = $json.body ?? {};\nconst date = String(b.date ?? ''); const time = String(b.time ?? ''); const id = String(b.message_id ?? '');\nconst day = DateTime.fromISO(date, { zone: 'Asia/Kolkata' });\nconst today = $now.setZone('Asia/Kolkata').startOf('day');\nconst dateOk = /^\\d{4}-\\d{2}-\\d{2}$/.test(date) && day.isValid && day >= today && day <= today.plus({ days: 90 });\nconst uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);\nconst onGrid = /^(09:30|1[0-7]:(00|30))$/.test(time);\nconst valid = dateOk && uuid && onGrid && day.weekday !== 7;\nreturn [{ json: { valid, message_id: id, date, time, starts: valid ? date + 'T' + time + ':00+05:30' : null } }];"
+      },
+      "id": "fd-0114",
+      "name": "Check the booking",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        1300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "Booking ok?",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fd-0115",
+      "name": "Booking ok?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        1300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, reason: \"bad_time\" }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "fd-0116",
+      "name": "Say bad booking",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        660,
+        1460
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select frontdesk.claim_booking($1::uuid, $2::timestamptz) as result",
+        "options": {
+          "queryReplacement": "={{ [$json.message_id, $json.starts] }}"
+        }
+      },
+      "id": "fd-0117",
+      "name": "Take the slot",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        660,
+        1300
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdSupabaseLogin1",
+          "name": "Front Desk database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "Slot taken by us?",
+              "leftValue": "={{ $json.result.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fd-0118",
+      "name": "Slot taken by us?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        1300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.result) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "fd-0119",
+      "name": "Say why not",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1100,
+        1460
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/calendar/v3/users/me/calendarList",
+        "options": {},
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleCalendarOAuth2Api"
+      },
+      "id": "fd-0120",
+      "name": "Find calendar again",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        1300
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "fdCalendar000001",
+          "name": "Clinic calendar"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Find the calendar by its name, so there is nothing to choose by hand.\nconst found = ($json.items ?? []).find((c) => String(c.summary).trim().toLowerCase() === 'clinic bookings');\nreturn [{ json: { found: !!found, calendar_id: found?.id ?? '', date: $('Check the booking').first().json.date } }];"
+      },
+      "id": "fd-0121",
+      "name": "Pick calendar again",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        1300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "Calendar there?",
+              "leftValue": "={{ $json.found }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fd-0122",
+      "name": "Calendar there?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        1300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ \"https://www.googleapis.com/calendar/v3/calendars/\" + encodeURIComponent($json.calendar_id) + \"/events\" }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "timeMin",
+              "value": "={{ $json.date + \"T00:00:00+05:30\" }}"
+            },
+            {
+              "name": "timeMax",
+              "value": "={{ $json.date + \"T23:59:59+05:30\" }}"
+            },
+            {
+              "name": "singleEvents",
+              "value": "true"
+            },
+            {
+              "name": "maxResults",
+              "value": "250"
+            }
+          ]
+        },
+        "options": {},
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleCalendarOAuth2Api"
+      },
+      "id": "fd-0123",
+      "name": "Check the day again",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        1300
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "fdCalendar000001",
+          "name": "Clinic calendar"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "jsCode": "const b = $('Check the booking').first().json;\nconst date = b.date;\nconst events = $json.items;\nconst day = DateTime.fromISO(date, { zone: 'Asia/Kolkata' });\nconst busy = (events ?? []).filter((e) => e.status !== 'cancelled' && e.transparency !== 'transparent').map((e) => [\n  DateTime.fromISO(e.start.dateTime ?? e.start.date, { zone: 'Asia/Kolkata' }),\n  DateTime.fromISO(e.end.dateTime ?? e.end.date, { zone: 'Asia/Kolkata' })]);\nconst slots = [];\nif (day.weekday !== 7) {\n  const close = day.set({ hour: 18, minute: 0 });\n  for (let s = day.set({ hour: 9, minute: 30 }); s < close; s = s.plus({ minutes: 30 })) {\n    const e = s.plus({ minutes: 30 });\n    if (s > $now && !busy.some(([a, b]) => a < e && b > s)) slots.push(s.toFormat('HH:mm'));\n  }\n}\nreturn [{ json: { free: slots.includes(b.time), calendar_id: $('Pick calendar again').first().json.calendar_id } }];"
+      },
+      "id": "fd-0124",
+      "name": "Still free?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        1300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "Free?",
+              "leftValue": "={{ $json.free }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fd-0125",
+      "name": "Free?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2200,
+        1300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ \"https://www.googleapis.com/calendar/v3/calendars/\" + encodeURIComponent($json.calendar_id) + \"/events\" }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const who = $('Take the slot').first().json.result; const start = DateTime.fromISO($('Check the booking').first().json.starts, { zone: 'Asia/Kolkata' }); return {\n  summary: who.name + ' - ' + who.service,\n  description: 'Booked from Front Desk.\\nEmail: ' + (who.email ?? '-') + '\\nPhone: ' + (who.phone ?? '-'),\n  start: { dateTime: start.toISO(), timeZone: 'Asia/Kolkata' },\n  end: { dateTime: start.plus({ minutes: 30 }).toISO(), timeZone: 'Asia/Kolkata' } }; })()) }}",
+        "options": {},
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleCalendarOAuth2Api"
+      },
+      "id": "fd-0126",
+      "name": "Add to calendar",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        1300
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "fdCalendar000001",
+          "name": "Clinic calendar"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select frontdesk.finish_booking($1::uuid, true, $2::text)",
+        "options": {
+          "queryReplacement": "={{ [$('Check the booking').first().json.message_id, $json.id] }}"
+        }
+      },
+      "id": "fd-0127",
+      "name": "Log: booked",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2640,
+        1220
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdSupabaseLogin1",
+          "name": "Front Desk database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "fd-0128",
+      "name": "Say booked",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2860,
+        1220
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select frontdesk.finish_booking($1::uuid, false, $2::text)",
+        "options": {
+          "queryReplacement": "={{ [$('Check the booking').first().json.message_id, 'calendar not found'] }}"
+        }
+      },
+      "id": "fd-0129",
+      "name": "Release: no calendar",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1760,
+        1500
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdSupabaseLogin1",
+          "name": "Front Desk database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, reason: \"no_calendar\" }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "fd-0130",
+      "name": "Say calendar missing",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1980,
+        1500
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select frontdesk.finish_booking($1::uuid, false, $2::text)",
+        "options": {
+          "queryReplacement": "={{ [$('Check the booking').first().json.message_id, 'calendar did not answer'] }}"
+        }
+      },
+      "id": "fd-0131",
+      "name": "Release: calendar down",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2200,
+        1620
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdSupabaseLogin1",
+          "name": "Front Desk database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, reason: \"calendar_down\" }) }}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "id": "fd-0132",
+      "name": "Say booking failed",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2420,
+        1620
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select frontdesk.finish_booking($1::uuid, false, $2::text)",
+        "options": {
+          "queryReplacement": "={{ [$('Check the booking').first().json.message_id, 'the time is not free'] }}"
+        }
+      },
+      "id": "fd-0133",
+      "name": "Release: busy",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2420,
+        1460
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdSupabaseLogin1",
+          "name": "Front Desk database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, reason: \"slot_taken\" }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "fd-0134",
+      "name": "Say slot taken",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2640,
+        1460
+      ]
+    }
+  ],
+  "connections": {
+    "List request": {
+      "main": [
+        [
+          {
+            "node": "Read the inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the inbox": {
+      "main": [
+        [
+          {
+            "node": "Send the list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decision": {
+      "main": [
+        [
+          {
+            "node": "Check the decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check the decision": {
+      "main": [
+        [
+          {
+            "node": "Valid decision?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid decision?": {
+      "main": [
+        [
+          {
+            "node": "Approve?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Say bad request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approve?": {
+      "main": [
+        [
+          {
+            "node": "Claim the reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reject": {
+      "main": [
+        [
+          {
+            "node": "Say what happened",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim the reply": {
+      "main": [
+        [
+          {
+            "node": "Claimed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claimed?": {
+      "main": [
+        [
+          {
+            "node": "Send the email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Say what happened",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send the email": {
+      "main": [
+        [
+          {
+            "node": "Log: sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log: send failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log: sent": {
+      "main": [
+        [
+          {
+            "node": "Say sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log: send failed": {
+      "main": [
+        [
+          {
+            "node": "Say not sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Say sent": {
+      "main": [
+        [
+          {
+            "node": "Who to mark",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Who to mark": {
+      "main": [
+        [
+          {
+            "node": "Mark the sheet?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark the sheet?": {
+      "main": [
+        [
+          {
+            "node": "Find in the CRM",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Find in the CRM": {
+      "main": [
+        [
+          {
+            "node": "Pick the row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log: mark failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick the row": {
+      "main": [
+        [
+          {
+            "node": "Mark replied",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark replied": {
+      "main": [
+        [
+          {
+            "node": "Log: marked",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log: mark failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slots request": {
+      "main": [
+        [
+          {
+            "node": "Check the date",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check the date": {
+      "main": [
+        [
+          {
+            "node": "Date ok?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Date ok?": {
+      "main": [
+        [
+          {
+            "node": "Find the calendar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Say bad date",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find the calendar": {
+      "main": [
+        [
+          {
+            "node": "Pick the calendar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Say calendar down",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick the calendar": {
+      "main": [
+        [
+          {
+            "node": "Calendar found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calendar found?": {
+      "main": [
+        [
+          {
+            "node": "Read that day",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Say no calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read that day": {
+      "main": [
+        [
+          {
+            "node": "Work out free slots",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Say calendar down",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Work out free slots": {
+      "main": [
+        [
+          {
+            "node": "Send the slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Booking request": {
+      "main": [
+        [
+          {
+            "node": "Check the booking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check the booking": {
+      "main": [
+        [
+          {
+            "node": "Booking ok?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Booking ok?": {
+      "main": [
+        [
+          {
+            "node": "Take the slot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Say bad booking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Take the slot": {
+      "main": [
+        [
+          {
+            "node": "Slot taken by us?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slot taken by us?": {
+      "main": [
+        [
+          {
+            "node": "Find calendar again",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Say why not",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find calendar again": {
+      "main": [
+        [
+          {
+            "node": "Pick calendar again",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Release: calendar down",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick calendar again": {
+      "main": [
+        [
+          {
+            "node": "Calendar there?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calendar there?": {
+      "main": [
+        [
+          {
+            "node": "Check the day again",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Release: no calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check the day again": {
+      "main": [
+        [
+          {
+            "node": "Still free?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Release: calendar down",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Still free?": {
+      "main": [
+        [
+          {
+            "node": "Free?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Free?": {
+      "main": [
+        [
+          {
+            "node": "Add to calendar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Release: busy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add to calendar": {
+      "main": [
+        [
+          {
+            "node": "Log: booked",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Release: calendar down",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log: booked": {
+      "main": [
+        [
+          {
+            "node": "Say booked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Release: no calendar": {
+      "main": [
+        [
+          {
+            "node": "Say calendar missing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Release: calendar down": {
+      "main": [
+        [
+          {
+            "node": "Say booking failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Release: busy": {
+      "main": [
+        [
+          {
+            "node": "Say slot taken",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "active": false,
+  "pinData": {}
+}

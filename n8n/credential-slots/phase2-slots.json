@@ -1,0 +1,11 @@
+[
+  {
+    "id": "fdGeminiKey0001",
+    "name": "Gemini key",
+    "type": "httpHeaderAuth",
+    "data": {
+      "name": "x-goog-api-key",
+      "value": ""
+    }
+  }
+]

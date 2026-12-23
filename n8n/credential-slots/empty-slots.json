@@ -1,0 +1,20 @@
+[
+  {
+    "id": "fdSupabaseLogin1",
+    "name": "Front Desk database",
+    "type": "postgres",
+    "data": {}
+  },
+  {
+    "id": "fdGmailLogin0001",
+    "name": "Clinic demo Gmail",
+    "type": "gmailOAuth2",
+    "data": {}
+  },
+  {
+    "id": "fdSheetsLogin001",
+    "name": "Clinic CRM Sheet",
+    "type": "googleSheetsOAuth2Api",
+    "data": {}
+  }
+]

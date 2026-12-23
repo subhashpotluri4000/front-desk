@@ -1,0 +1,3 @@
+[
+  { "id": "fdWhatsApp000001", "name": "WhatsApp token", "type": "httpHeaderAuth", "data": { "name": "Authorization", "value": "" } }
+]

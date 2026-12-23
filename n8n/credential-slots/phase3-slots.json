@@ -1,0 +1,11 @@
+[
+  {
+    "id": "fdPasscode000001",
+    "name": "Inbox passcode",
+    "type": "httpHeaderAuth",
+    "data": {
+      "name": "x-frontdesk-passcode",
+      "value": ""
+    }
+  }
+]
